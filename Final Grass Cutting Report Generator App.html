@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Grass Cutting Report Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      body {
+        font-family: 'Inter', sans-serif;
+      }
+      /* Define standard A4 page size and margins for printing */
+      @page {
+        size: A4;
+        margin: 1.5cm;
+      }
+      @media print {
+        body {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+          margin: 0;
+          padding: 0;
+          font-size: 10pt; /* Optimized font size for readability */
+          background: #fff !important; /* Ensure a white background */
+        }
+        .report-container {
+          box-shadow: none !important;
+          border: none !important;
+          padding: 0 !important; /* Page margins are handled by @page */
+          width: 100% !important;
+          max-width: 100% !important;
+          border-radius: 0 !important;
+        }
+        h2, h3 {
+          page-break-after: avoid; /* Prevent page breaks after headings */
+        }
+        .image-pair-row {
+          page-break-inside: avoid; /* Keep image pairs on the same page */
+        }
+        .break-after-page {
+          page-break-after: always; /* Ensure sections start on a new page */
+        }
+        img {
+          max-width: 100% !important;
+          border-radius: 0 !important;
+        }
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.2.0",
+    "react-dom": "https://esm.sh/react-dom@18.2.0",
+    "react-dom/client": "https://esm.sh/react-dom@18.2.0/client"
+  }
+}
+</script>
+</head>
+  <body class="bg-gradient-to-br from-green-50 to-emerald-100">
+    <div id="root"></div>
+    <script type="module">
+import React from 'react';
+import ReactDOM from 'react-dom';
+import ReactDOMClient from 'react-dom/client';
+
+// From constants.ts
+const WELL_SITES = [
+    'Makori East-1 Well Site',
+    'Makori East-2 Well Site',
+    'Makori East-3 Well Site',
+    'Makori East-4 Well Site',
+    'Makori East-5 Well Site',
+    'Makori East-6 Well Site',
+    'Makori East-VA',
+    'Makori-3 Well Site',
+    'Makori Deep-1 Well Site',
+    'Makori Deep-2 Well Site',
+    'Makori Deep-1 VA (Tie Point)',
+    'Makori Deep-2 VA (Tie Point)',
+    'Makori West-1 Well Site',
+    'Mardan Khel VA (Tie Point)',
+    'Manzalia -1 Well Site',
+    'Manzalia -5 Well Site',
+    'Manzalia -6 Well Site',
+    'Manzalia -9 Well Site',
+    'Manzalia -11 Well Site',
+    'Manzalia -VA2',
+    'Custom Location'
+];
+
+const ROUND_OPTIONS = [
+    ...Array.from({ length: 10 }, (_, i) => `Round-${i + 1}`),
+    'Custom Round'
+];
+
+const REPORT_TEXT = {
+    activitySummaryIntro: "Grass cutting activities were carried out at the ",
+    activitySummaryOutro: " by the contractor, Tahira Construction and Services, as part of their contract of routine site weed removal and housekeeping for the subject wellsite.<ol class='list-decimal list-inside ml-4 mt-2'><li>Completed WHSFs premises.</li><li>Completed Flare Pit premises (flare pit inside & outside).</li></ol>",
+    conclusionIntro: "The Grass Cutting and Flare Pit activity at ",
+    conclusionOutro: " has been successfully completed. Images showing the condition of the area before and after the activity are attached for reference and documentation.",
+    inProgressConclusion: "The Grass Cutting and Flare Pit activity is in progress at well site ",
+    inProgressConclusionOutro: ". Images showing the current condition of the area are attached for reference and documentation."
+};
+
+// From components/Modal.tsx
+const Modal = ({ isOpen, onClose, children }) => {
+  if (!isOpen) return null;
+
+  return ReactDOM.createPortal(
+    React.createElement('div', { 
+      className: "fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 transition-opacity duration-300",
+      onClick: onClose 
+    },
+      React.createElement('div', { 
+        className: "relative bg-white p-4 rounded-lg shadow-xl",
+        onClick: (e) => e.stopPropagation() 
+      },
+        React.createElement('button', { 
+          onClick: onClose, 
+          className: "absolute -top-3 -right-3 bg-white text-gray-700 rounded-full w-8 h-8 flex items-center justify-center text-xl font-bold hover:bg-gray-200 transition-colors",
+          'aria-label': "Close modal"
+        }, '×'),
+        children
+      )
+    ),
+    document.body
+  );
+};
+
+// From components/ImagePreviewItem.tsx
+const ImagePreviewItem = ({ image, index, onRemove, onDragStart, onDragEnter, onDragEnd }) => {
+  const [isModalOpen, setIsModalOpen] = React.useState(false);
+  const [isDragging, setIsDragging] = React.useState(false);
+
+  const handleDragStart = (e) => {
+    setIsDragging(true);
+    onDragStart(index);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragEnd = () => {
+    setIsDragging(false);
+    onDragEnd();
+  };
+
+  const openModal = (e) => {
+    if (e.target.closest('button')) {
+      return;
+    }
+    setIsModalOpen(true);
+  };
+
+  return (
+    React.createElement(React.Fragment, null,
+      React.createElement('div', {
+        draggable: true,
+        onDragStart: handleDragStart,
+        onDragEnter: () => onDragEnter(index),
+        onDragEnd: handleDragEnd,
+        onDragOver: (e) => e.preventDefault(),
+        onClick: openModal,
+        className: `relative group rounded-lg overflow-hidden shadow-md border border-gray-200 cursor-grab ${isDragging ? 'opacity-50 border-dashed border-2 border-green-500' : ''}`
+      },
+        React.createElement('img', { src: image.preview, alt: `preview ${index + 1}`, className: "w-full h-24 object-cover" }),
+        React.createElement('div', { className: "absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-40 transition-all duration-300" }),
+        React.createElement('button', {
+          onClick: (e) => { e.stopPropagation(); onRemove(index); },
+          className: "absolute top-1 right-1 bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity duration-200 hover:bg-red-700",
+          title: "Remove image"
+        }, '×'),
+        React.createElement('p', { className: "absolute bottom-1 left-1 text-xs font-semibold text-white bg-black bg-opacity-50 px-2 py-1 rounded-full" }, `#${index + 1}`)
+      ),
+      React.createElement(Modal, { isOpen: isModalOpen, onClose: () => setIsModalOpen(false) },
+        React.createElement('img', { src: image.preview, alt: "Full size preview", className: "max-w-[90vw] max-h-[90vh] rounded-lg" })
+      )
+    )
+  );
+};
+
+// From components/ImageUploader.tsx
+const ImagePreviewGrid = ({ images, onImagesChange }) => {
+    const dragItem = React.useRef(null);
+    const dragOverItem = React.useRef(null);
+
+    const handleRemove = React.useCallback((index) => {
+        const newImages = [...images];
+        URL.revokeObjectURL(newImages[index].preview);
+        newImages.splice(index, 1);
+        onImagesChange(newImages);
+    }, [images, onImagesChange]);
+    
+    const handleDragStart = (index) => {
+        dragItem.current = index;
+    };
+    
+    const handleDragEnter = (index) => {
+        dragOverItem.current = index;
+    };
+
+    const handleDragEnd = () => {
+        if (dragItem.current !== null && dragOverItem.current !== null) {
+            const newImages = [...images];
+            const draggedItemContent = newImages.splice(dragItem.current, 1)[0];
+            newImages.splice(dragOverItem.current, 0, draggedItemContent);
+            dragItem.current = null;
+            dragOverItem.current = null;
+            onImagesChange(newImages);
+        }
+    };
+
+    return (
+        React.createElement('div', { className: "mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2" },
+            images.map((image, index) => (
+                React.createElement(ImagePreviewItem, {
+                    key: image.preview,
+                    image: image,
+                    index: index,
+                    onRemove: handleRemove,
+                    onDragStart: handleDragStart,
+                    onDragEnter: handleDragEnter,
+                    onDragEnd: handleDragEnd
+                })
+            ))
+        )
+    );
+};
+
+const ImageUploader = ({ title, beforeImages, onBeforeImagesChange, afterImages, onAfterImagesChange }) => {
+  const handleImageChange = React.useCallback((
+    event,
+    setImageFiles,
+    currentFiles
+  ) => {
+    const files = Array.from(event.target.files || []);
+    const newImages = files.map((file) => ({
+      file,
+      preview: URL.createObjectURL(file)
+    }));
+    setImageFiles([...currentFiles, ...newImages]);
+    event.target.value = '';
+  }, []);
+
+  return (
+    React.createElement('div', { className: "max-w-4xl p-6 rounded-xl bg-green-50 border border-green-200 shadow-inner" },
+      React.createElement('h3', { className: "text-xl font-semibold text-green-800 mb-4" }, title),
+      React.createElement('div', { className: "grid grid-cols-1 md:grid-cols-2 gap-6" },
+        React.createElement('div', null,
+          React.createElement('label', { className: "block text-base font-medium text-gray-700 mb-2" }, 'Upload "Before" Pictures'),
+          React.createElement('input', {
+            type: "file",
+            multiple: true,
+            accept: "image/*",
+            onChange: (e) => handleImageChange(e, onBeforeImagesChange, beforeImages),
+            className: "block w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-green-100 file:text-green-700 hover:file:bg-green-200 transition duration-200"
+          }),
+          React.createElement(ImagePreviewGrid, { images: beforeImages, onImagesChange: onBeforeImagesChange })
+        ),
+        React.createElement('div', null,
+          React.createElement('label', { className: "block text-base font-medium text-gray-700 mb-2" }, 'Upload "After" Pictures'),
+          React.createElement('input', {
+            type: "file",
+            multiple: true,
+            accept: "image/*",
+            onChange: (e) => handleImageChange(e, onAfterImagesChange, afterImages),
+            className: "block w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-green-100 file:text-green-700 hover:file:bg-green-200 transition duration-200"
+          }),
+          React.createElement(ImagePreviewGrid, { images: afterImages, onImagesChange: onAfterImagesChange })
+        )
+      )
+    )
+  );
+};
+
+// From components/ReportPreview.tsx
+const ImageCell = ({ image, onImageClick, index, type }) => {
+    return (
+        React.createElement('div', { className: "flex flex-col items-center" },
+            image ? (
+                 React.createElement('div', { className: "relative group w-full cursor-pointer", onClick: () => onImageClick(image.preview) },
+                    React.createElement('img', { 
+                        src: image.preview, 
+                        alt: `${type} ${index + 1}`, 
+                        className: "w-full h-auto object-cover rounded-lg shadow-md print:shadow-none print:h-auto print:max-h-[35vh]"
+                    }),
+                    React.createElement('div', { className: "absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-40 transition-all duration-300 rounded-lg flex items-center justify-center print:hidden" },
+                        React.createElement('svg', { xmlns: "http://www.w3.org/2000/svg", className: "h-12 w-12 text-white opacity-0 group-hover:opacity-100 transition-opacity", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2 },
+                            React.createElement('path', { strokeLinecap: "round", strokeLinejoin: "round", d: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" })
+                        )
+                    )
+                )
+            ) : (
+                React.createElement('div', { className: "w-full h-56 print:h-[35vh] bg-gray-100 flex items-center justify-center text-gray-400 rounded-lg border border-dashed border-gray-300" }, `No ${type} Image`)
+            ),
+            React.createElement('p', { className: "mt-3 text-sm text-gray-600 print:hidden" }, `Picture ${index + 1}`)
+        )
+    );
+};
+
+const ImageSection = ({ title, beforeImages, afterImages, onImageClick }) => {
+    const maxImages = Math.max(beforeImages.length, afterImages.length);
+    if (maxImages === 0) return null;
+
+    return (
+        React.createElement('div', { className: "break-after-page" },
+            React.createElement('h3', { className: "text-2xl font-semibold text-green-700 mb-4 print:text-green-700" }, title),
+            React.createElement('div', { className: "mb-8" },
+                React.createElement('div', { className: "grid grid-cols-2 gap-6 text-center font-semibold text-gray-700 mb-4" },
+                    React.createElement('div', null, 'Before Picture'),
+                    React.createElement('div', null, 'After Picture')
+                ),
+                React.createElement('div', { className: "space-y-8" },
+                    Array.from({ length: maxImages }).map((_, i) => (
+                        React.createElement('div', { key: i, className: "image-pair-row grid grid-cols-2 gap-6 items-start border-b border-gray-200 pb-8 last:border-b-0 print:gap-4 print:pb-4 print:mb-4" },
+                            React.createElement(ImageCell, { image: beforeImages[i], onImageClick: onImageClick, index: i, type: "Before" }),
+                            React.createElement(ImageCell, { image: afterImages[i], onImageClick: onImageClick, index: i, type: "After" })
+                        )
+                    ))
+                )
+            )
+        )
+    );
+};
+
+const ReportPreview = React.forwardRef(({ data, reportText }, ref) => {
+    const { wellLocation, round, startDate, endDate, inProgress, conclusionText, whsfsBeforeImages, whsfsAfterImages, flarePitBeforeImages, flarePitAfterImages } = data;
+    
+    const [modalImage, setModalImage] = React.useState(null);
+
+    const fullWellLocation = `${wellLocation || '[Well Location]'}${round ? ` (${round})` : ''}`;
+
+    const activitySummaryHTML = {
+        __html: `${reportText.activitySummaryIntro}<span class="font-semibold">${fullWellLocation}</span>${reportText.activitySummaryOutro}`
+    };
+
+    const conclusionHTML = {
+        __html: inProgress
+            ? `${reportText.inProgressConclusion}<span class="font-semibold">${fullWellLocation}</span>${reportText.inProgressConclusionOutro}${conclusionText ? `<br /><br />${conclusionText.replace(/\n/g, '<br />')}` : ''}`
+            : `${reportText.conclusionIntro}<span class="font-semibold">${fullWellLocation}</span>${reportText.conclusionOutro}${conclusionText ? `<br /><br />${conclusionText.replace(/\n/g, '<br />')}` : ''}`
+    };
+
+    return (
+        React.createElement(React.Fragment, null,
+            React.createElement('div', { ref: ref, className: "report-container bg-white p-8 rounded-xl shadow-2xl w-full border border-gray-200" },
+                React.createElement('h2', { className: "text-3xl sm:text-4xl font-bold text-center text-green-800 mb-8 pb-4 border-b-2 border-green-200" }, 'Grass Cutting Report'),
+                React.createElement('h3', { className: "text-2xl font-semibold text-green-700 mb-4 print:text-green-700" }, 'General Information'),
+                React.createElement('div', { className: "grid grid-cols-1 sm:grid-cols-2 gap-y-3 mb-8 text-base" },
+                    React.createElement('div', null, React.createElement('span', { className: "font-semibold" }, 'Project:'), ' Grass Cutting – Off Sites'),
+                    React.createElement('div', null, React.createElement('span', { className: "font-semibold" }, 'Client:'), ' MOL Pakistan Oil & Gas Company B.V.'),
+                    React.createElement('div', null, React.createElement('span', { className: "font-semibold" }, 'Contractor:'), ' Tahira Construction and Services'),
+                    React.createElement('div', null, React.createElement('span', { className: "font-semibold" }, 'Well Location:'), ` ${fullWellLocation}`),
+                    React.createElement('div', null, React.createElement('span', { className: "font-semibold" }, 'Activity:'), ' Grass Cutting (Before and After)'),
+                    React.createElement('div', null, React.createElement('span', { className: "font-semibold" }, 'Start Date:'), ` ${startDate || '[Start Date]'}`),
+                    React.createElement('div', null, React.createElement('span', { className: "font-semibold" }, 'End Date:'), ` ${inProgress ? 'In Progress' : (endDate || '[End Date]')}`)
+                ),
+                React.createElement('h3', { className: "text-2xl font-semibold text-green-700 mb-4 print:text-green-700" }, 'Activity Summary'),
+                React.createElement('p', { className: "mb-8 text-gray-700 leading-relaxed", dangerouslySetInnerHTML: activitySummaryHTML }),
+                React.createElement(ImageSection, { title: "Before & After Grass Cutting (WHSFs)", beforeImages: whsfsBeforeImages, afterImages: whsfsAfterImages, onImageClick: setModalImage }),
+                React.createElement(ImageSection, { title: "Before & After Grass Cutting (Flare Pit Inside & Outside)", beforeImages: flarePitBeforeImages, afterImages: flarePitAfterImages, onImageClick: setModalImage }),
+                React.createElement('h3', { className: "text-2xl font-semibold text-green-700 mb-4 print:text-green-700" }, 'Conclusion'),
+                React.createElement('p', { className: "mb-8 text-gray-700 leading-relaxed", dangerouslySetInnerHTML: conclusionHTML })
+            ),
+            modalImage && React.createElement(Modal, { isOpen: !!modalImage, onClose: () => setModalImage(null) },
+                React.createElement('img', { src: modalImage, alt: "Full size report", className: "max-w-[90vw] max-h-[90vh] rounded-lg" })
+            )
+        )
+    );
+});
+
+// From components/Footer.tsx
+const Footer = () => {
+    return (
+        React.createElement('footer', { className: "w-full max-w-4xl text-center py-6 mt-8 border-t border-gray-300 print:hidden" },
+            React.createElement('p', { className: "text-sm text-gray-600" },
+                "All Rights Reserved to Ameer Muavia | Email: ",
+                React.createElement('a', { href: "mailto:engr.ameer.muavia@gmail.com", className: "text-green-700 hover:underline" }, "engr.ameer.muavia@gmail.com")
+            )
+        )
+    );
+};
+
+// From App.tsx
+const App = () => {
+    const { useState, useCallback, useMemo, useRef } = React;
+    const [wellLocation, setWellLocation] = useState('');
+    const [customWellLocation, setCustomWellLocation] = useState('');
+    const [round, setRound] = useState('');
+    const [customRound, setCustomRound] = useState('');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
+    const [inProgress, setInProgress] = useState(false);
+    const [conclusionText, setConclusionText] = useState('');
+
+    const [whsfsBeforeImages, setWhsfsBeforeImages] = useState([]);
+    const [whsfsAfterImages, setWhsfsAfterImages] = useState([]);
+    const [flarePitBeforeImages, setFlarePitBeforeImages] = useState([]);
+    const [flarePitAfterImages, setFlarePitAfterImages] = useState([]);
+
+    const reportPreviewRef = useRef(null);
+
+    const handleInProgressChange = useCallback((e) => {
+        setInProgress(e.target.checked);
+        if (e.target.checked) {
+            setEndDate('');
+        }
+    }, []);
+    
+    const handlePrint = () => {
+        window.print();
+    };
+
+    const reportData = useMemo(() => {
+        const finalWellLocation = wellLocation === 'Custom Location' ? customWellLocation : wellLocation;
+        const finalRound = round === 'Custom Round' ? customRound : round;
+
+        return {
+            wellLocation: finalWellLocation,
+            round: finalRound,
+            startDate,
+            endDate,
+            inProgress,
+            conclusionText,
+            whsfsBeforeImages,
+            whsfsAfterImages,
+            flarePitBeforeImages,
+            flarePitAfterImages
+        };
+    }, [wellLocation, customWellLocation, round, customRound, startDate, endDate, inProgress, conclusionText, whsfsBeforeImages, whsfsAfterImages, flarePitBeforeImages, flarePitAfterImages]);
+
+    const wellLocationOptions = WELL_SITES.map(site => React.createElement('option', { key: site, value: site }, site));
+    const roundOptions = ROUND_OPTIONS.map(r => React.createElement('option', { key: r, value: r }, r));
+
+    return (
+        React.createElement('div', { className: "min-h-screen text-gray-800 p-4 sm:p-6 lg:p-8 flex flex-col items-center" },
+            React.createElement('main', { className: "w-full max-w-4xl space-y-8" },
+                React.createElement('div', { className: "form-section bg-white p-6 sm:p-8 rounded-xl shadow-2xl w-full border border-gray-200 transform transition-all duration-300 hover:scale-[1.005] print:hidden" },
+                    React.createElement('h1', { className: "text-3xl sm:text-4xl font-bold text-center text-green-800 mb-8 pb-4 border-b-2 border-green-200" }, 'Grass Cutting Report Generator'),
+                    React.createElement('div', { className: "grid grid-cols-1 md:grid-cols-2 gap-6 mb-8" },
+                        React.createElement('div', null,
+                            React.createElement('label', { htmlFor: "wellLocationSelect", className: "block text-sm font-medium text-gray-700 mb-1" }, 'Well Location'),
+                            React.createElement('select', { id: "wellLocationSelect", value: wellLocation, onChange: (e) => setWellLocation(e.target.value), className: "mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-base transition duration-200" },
+                                React.createElement('option', { value: "", disabled: true }, 'Select Location'),
+                                wellLocationOptions
+                            )
+                        ),
+                        React.createElement('div', null,
+                            React.createElement('label', { htmlFor: "roundSelect", className: "block text-sm font-medium text-gray-700 mb-1" }, 'Round Number'),
+                            React.createElement('select', { id: "roundSelect", value: round, onChange: (e) => setRound(e.target.value), className: "mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-base transition duration-200" },
+                                React.createElement('option', { value: "", disabled: true }, 'Select Round'),
+                                roundOptions
+                            )
+                        ),
+                        wellLocation === 'Custom Location' && React.createElement('div', { className: "md:col-span-2" },
+                            React.createElement('label', { htmlFor: "customWellLocationInput", className: "block text-sm font-medium text-gray-700 mb-1" }, 'Custom Well Location'),
+                            React.createElement('input', { type: "text", id: "customWellLocationInput", value: customWellLocation, onChange: (e) => setCustomWellLocation(e.target.value), className: "mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-base transition duration-200", placeholder: "Enter Custom Well Location" })
+                        ),
+                        round === 'Custom Round' && React.createElement('div', { className: "md:col-span-2" },
+                            React.createElement('label', { htmlFor: "customRoundInput", className: "block text-sm font-medium text-gray-700 mb-1" }, 'Custom Round Number'),
+                            React.createElement('input', { type: "text", id: "customRoundInput", value: customRound, onChange: (e) => setCustomRound(e.target.value), className: "mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-base transition duration-200", placeholder: "Enter Custom Round (e.g., Round-11, Q2-Round-1)" })
+                        ),
+                        React.createElement('div', null,
+                            React.createElement('label', { htmlFor: "startDate", className: "block text-sm font-medium text-gray-700 mb-1" }, 'Start Date'),
+                            React.createElement('input', { type: "date", id: "startDate", value: startDate, onChange: (e) => setStartDate(e.target.value), className: "mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-base transition duration-200" })
+                        ),
+                        React.createElement('div', null,
+                            React.createElement('label', { htmlFor: "endDate", className: "block text-sm font-medium text-gray-700 mb-1" }, 'End Date'),
+                            React.createElement('input', { type: "date", id: "endDate", value: endDate, onChange: (e) => setEndDate(e.target.value), disabled: inProgress, className: "mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-base transition duration-200 disabled:bg-gray-100" })
+                        ),
+                        React.createElement('div', { className: "flex items-center mt-4 md:col-span-2" },
+                            React.createElement('input', { type: "checkbox", id: "inProgress", checked: inProgress, onChange: handleInProgressChange, className: "h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300 rounded" }),
+                            React.createElement('label', { htmlFor: "inProgress", className: "ml-2 block text-sm font-medium text-gray-700" }, 'Activity In Progress (No End Date)')
+                        )
+                    ),
+                    React.createElement('div', { className: "space-y-8" },
+                        React.createElement(ImageUploader, { title: "WHSFs Premises Images", beforeImages: whsfsBeforeImages, onBeforeImagesChange: setWhsfsBeforeImages, afterImages: whsfsAfterImages, onAfterImagesChange: setWhsfsAfterImages }),
+                        React.createElement(ImageUploader, { title: "Flare Pit Premises Images", beforeImages: flarePitBeforeImages, onBeforeImagesChange: setFlarePitBeforeImages, afterImages: flarePitAfterImages, onAfterImagesChange: setFlarePitAfterImages })
+                    ),
+                    React.createElement('div', { className: "my-8" },
+                        React.createElement('label', { htmlFor: "conclusionText", className: "block text-sm font-medium text-gray-700 mb-1" }, 'Additional Conclusion Text (Optional)'),
+                        React.createElement('textarea', { id: "conclusionText", rows: 4, value: conclusionText, onChange: (e) => setConclusionText(e.target.value), className: "mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-base transition duration-200", placeholder: "Add any additional notes or specific observations for the conclusion." })
+                    ),
+                    React.createElement('button', { onClick: handlePrint, className: "w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition duration-300 ease-in-out transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2" }, 'Generate & Print Report (as PDF)')
+                ),
+                React.createElement(ReportPreview, { ref: reportPreviewRef, data: reportData, reportText: REPORT_TEXT })
+            ),
+            React.createElement(Footer)
+        )
+    );
+};
+
+// From index.tsx
+const rootElement = document.getElementById('root');
+if (!rootElement) {
+  throw new Error("Could not find root element to mount to");
+}
+const root = ReactDOMClient.createRoot(rootElement);
+root.render(
+  React.createElement(React.StrictMode, null, React.createElement(App))
+);
+</script>
+  </body>
+</html>
